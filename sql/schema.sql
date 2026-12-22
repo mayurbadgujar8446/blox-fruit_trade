@@ -78,3 +78,11 @@ CREATE TABLE IF NOT EXISTS app_kv (
   value JSONB NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS trade_votes (
+  listing_id TEXT NOT NULL REFERENCES trade_listings(id) ON DELETE CASCADE,
+  voter_key TEXT NOT NULL,
+  vote TEXT NOT NULL CHECK (vote IN ('w', 'f', 'l')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (listing_id, voter_key)
+);

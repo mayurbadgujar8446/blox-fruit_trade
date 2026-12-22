@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   ChevronDown,
   Lock,
   LogIn,
@@ -52,12 +53,14 @@ function parsePrefill(raw: string | undefined, items: BloxItem[]): DraftSlot[] {
 
 export function TradesClient({
   initialListings,
+  initialUserVotes = {},
   items,
   initialUser,
   prefillOffer,
   prefillWant,
 }: {
   initialListings: TradeListing[];
+  initialUserVotes?: Record<string, 'w' | 'f' | 'l'>;
   items: BloxItem[];
   initialUser: SimpleUser | null;
   prefillOffer?: string;
@@ -74,6 +77,8 @@ export function TradesClient({
 
   const hasPrefill = Boolean(prefillOffer || prefillWant);
   const [listings, setListings] = useState<TradeListing[]>(initialListings);
+  const [userVotes, setUserVotes] = useState<Record<string, 'w' | 'f' | 'l'>>(initialUserVotes);
+  const [votingId, setVotingId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'closed'>('all');
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(hasPrefill && Boolean(initialUser));
@@ -212,14 +217,27 @@ export function TradesClient({
   }
 
   async function castVote(id: string, vote: 'w' | 'f' | 'l') {
-    const res = await fetch(`/api/trades/${encodeURIComponent(id)}/vote`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ vote }),
-    });
-    if (res.ok) {
-      const { votes } = (await res.json()) as { votes: { w: number; f: number; l: number } };
-      setListings((prev) => prev.map((l) => (l.id === id ? { ...l, votes } : l)));
+    if (userVotes[id] || votingId === id) return;
+    setVotingId(id);
+    try {
+      const res = await fetch(`/api/trades/${encodeURIComponent(id)}/vote`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ vote }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        votes?: { w: number; f: number; l: number };
+        userVote?: 'w' | 'f' | 'l';
+      };
+      if (data.votes) {
+        setListings((prev) => prev.map((l) => (l.id === id ? { ...l, votes: data.votes! } : l)));
+      }
+      if (res.ok || res.status === 409) {
+        const chosen = data.userVote ?? vote;
+        setUserVotes((prev) => ({ ...prev, [id]: chosen }));
+      }
+    } finally {
+      setVotingId((prev) => (prev === id ? null : prev));
     }
   }
 
@@ -430,30 +448,86 @@ export function TradesClient({
                         </button>
                       </>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => castVote(listing.id, 'w')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border border-[#90A463]/50 bg-[#90A463]/14 text-ink hover:bg-[#90A463]/28 cursor-pointer"
-                    >
-                      <ThumbsUp className="w-3.5 h-3.5 text-sage-text" />
-                      W <span className="font-mono">{listing.votes.w}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => castVote(listing.id, 'f')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border border-[#A1991C]/50 bg-[#A1991C]/14 text-ink hover:bg-[#A1991C]/28 cursor-pointer"
-                    >
-                      <Scale className="w-3.5 h-3.5 text-gold-text" />
-                      F <span className="font-mono">{listing.votes.f}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => castVote(listing.id, 'l')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border border-[#7C3424]/70 bg-[#7C3424]/22 text-ink hover:bg-[#7C3424]/38 cursor-pointer"
-                    >
-                      <ThumbsDown className="w-3.5 h-3.5 text-sand-text" />
-                      L <span className="font-mono">{listing.votes.l}</span>
-                    </button>
+                    {(() => {
+                      const myVote = userVotes[listing.id];
+                      const locked = Boolean(myVote) || votingId === listing.id;
+                      const voteBtnClass = (
+                        choice: 'w' | 'f' | 'l',
+                        idle: string,
+                        picked: string,
+                      ) => {
+                        if (myVote === choice) return `${picked} cursor-default`;
+                        if (myVote) return `${idle} opacity-45 cursor-not-allowed`;
+                        return `${idle} cursor-pointer`;
+                      };
+                      const voteTitle = (choice: 'w' | 'f' | 'l') =>
+                        myVote === choice
+                          ? `You voted ${choice.toUpperCase()}`
+                          : myVote
+                            ? `Already voted ${myVote.toUpperCase()}`
+                            : `Vote ${choice.toUpperCase()}`;
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            disabled={locked}
+                            aria-pressed={myVote === 'w'}
+                            title={voteTitle('w')}
+                            onClick={() => castVote(listing.id, 'w')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition-colors ${voteBtnClass(
+                              'w',
+                              'border-[#90A463]/50 bg-[#90A463]/14 text-ink hover:bg-[#90A463]/28',
+                              'border-[#90A463] bg-[#90A463]/38 text-ink font-semibold ring-1 ring-[#90A463]/60',
+                            )}`}
+                          >
+                            {myVote === 'w' ? (
+                              <Check className="w-3.5 h-3.5 text-sage-text" />
+                            ) : (
+                              <ThumbsUp className="w-3.5 h-3.5 text-sage-text" />
+                            )}
+                            W <span className="font-mono">{listing.votes.w}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={locked}
+                            aria-pressed={myVote === 'f'}
+                            title={voteTitle('f')}
+                            onClick={() => castVote(listing.id, 'f')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition-colors ${voteBtnClass(
+                              'f',
+                              'border-[#A1991C]/50 bg-[#A1991C]/14 text-ink hover:bg-[#A1991C]/28',
+                              'border-[#A1991C] bg-[#A1991C]/35 text-ink font-semibold ring-1 ring-[#A1991C]/60',
+                            )}`}
+                          >
+                            {myVote === 'f' ? (
+                              <Check className="w-3.5 h-3.5 text-gold-text" />
+                            ) : (
+                              <Scale className="w-3.5 h-3.5 text-gold-text" />
+                            )}
+                            F <span className="font-mono">{listing.votes.f}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={locked}
+                            aria-pressed={myVote === 'l'}
+                            title={voteTitle('l')}
+                            onClick={() => castVote(listing.id, 'l')}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs border transition-colors ${voteBtnClass(
+                              'l',
+                              'border-[#7C3424]/70 bg-[#7C3424]/22 text-ink hover:bg-[#7C3424]/38',
+                              'border-[#7C3424] bg-[#7C3424]/45 text-ink font-semibold ring-1 ring-[#7C3424]/70',
+                            )}`}
+                          >
+                            {myVote === 'l' ? (
+                              <Check className="w-3.5 h-3.5 text-sand-text" />
+                            ) : (
+                              <ThumbsDown className="w-3.5 h-3.5 text-sand-text" />
+                            )}
+                            L <span className="font-mono">{listing.votes.l}</span>
+                          </button>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </article>

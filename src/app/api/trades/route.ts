@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { createListingAsync, listListingsAsync } from '@/lib/store';
+import { createListingAsync, getVotesByVoterAsync, listListingsAsync } from '@/lib/store';
 import { getValues } from '@/lib/upstream';
 import { getCurrentUser } from '@/lib/user-auth';
+import { getVoterKey } from '@/lib/voter';
 import { evaluateTrade } from '@/lib/wfl';
 import { itemEffectiveValue } from '@/lib/format';
 import type { TradeListing, TradeSlot } from '@/lib/types';
@@ -10,8 +11,9 @@ import type { TradeListing, TradeSlot } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const listings = await listListingsAsync();
-  return NextResponse.json({ listings });
+  const [listings, voterKey] = await Promise.all([listListingsAsync(), getVoterKey()]);
+  const userVotes = await getVotesByVoterAsync(voterKey);
+  return NextResponse.json({ listings, userVotes });
 }
 
 interface IncomingSlot {

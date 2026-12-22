@@ -222,30 +222,117 @@ export async function createListingAsync(listing: TradeListing): Promise<TradeLi
   return listing;
 }
 
-export async function voteListingAsync(
-  id: string,
-  vote: 'w' | 'f' | 'l',
-): Promise<{ w: number; f: number; l: number } | null> {
+const memoryVotes = new Map<string, Record<string, 'w' | 'f' | 'l'>>();
+
+export type VoteChoice = 'w' | 'f' | 'l';
+
+export type VoteResult =
+  | { status: 'ok'; userVote: VoteChoice; votes: { w: number; f: number; l: number } }
+  | { status: 'already_voted'; userVote: VoteChoice; votes: { w: number; f: number; l: number } }
+  | { status: 'not_found' };
+
+export async function getVotesByVoterAsync(
+  voterKey: string | null,
+): Promise<Record<string, VoteChoice>> {
+  if (!voterKey) return {};
   const pool = await ensureSchema();
   if (!pool) {
-    let updated: { w: number; f: number; l: number } | null = null;
-    updateStore((store) => {
-      const found = store.listings.find((l) => l.id === id);
-      if (found) {
-        found.votes[vote] += 1;
-        updated = { ...found.votes };
-      }
-      return store;
-    });
-    return updated;
+    return { ...(memoryVotes.get(voterKey) ?? {}) };
   }
-  const col = vote === 'w' ? 'votes_w' : vote === 'f' ? 'votes_f' : 'votes_l';
-  const { rows } = await pool.query<{ votes_w: number; votes_f: number; votes_l: number }>(
-    `UPDATE trade_listings SET ${col} = ${col} + 1 WHERE id = $1 RETURNING votes_w, votes_f, votes_l`,
-    [id],
+  const { rows } = await pool.query<{ listing_id: string; vote: VoteChoice }>(
+    'SELECT listing_id, vote FROM trade_votes WHERE voter_key = $1',
+    [voterKey],
   );
-  if (!rows[0]) return null;
-  return { w: rows[0].votes_w, f: rows[0].votes_f, l: rows[0].votes_l };
+  const out: Record<string, VoteChoice> = {};
+  for (const row of rows) {
+    if (row.vote === 'w' || row.vote === 'f' || row.vote === 'l') {
+      out[row.listing_id] = row.vote;
+    }
+  }
+  return out;
+}
+
+export async function voteListingAsync(
+  id: string,
+  vote: VoteChoice,
+  voterKey: string,
+): Promise<VoteResult> {
+  const pool = await ensureSchema();
+  if (!pool) {
+    const store = readStore();
+    const found = store.listings.find((l) => l.id === id);
+    if (!found) return { status: 'not_found' };
+
+    const userMap = memoryVotes.get(voterKey) ?? {};
+    if (userMap[id]) {
+      return { status: 'already_voted', userVote: userMap[id], votes: { ...found.votes } };
+    }
+    userMap[id] = vote;
+    memoryVotes.set(voterKey, userMap);
+
+    let updated: { w: number; f: number; l: number } = { ...found.votes };
+    updateStore((next) => {
+      const target = next.listings.find((l) => l.id === id);
+      if (target) {
+        target.votes[vote] += 1;
+        updated = { ...target.votes };
+      }
+      return next;
+    });
+    return { status: 'ok', userVote: vote, votes: updated };
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const listingRes = await client.query<{ votes_w: number; votes_f: number; votes_l: number }>(
+      'SELECT votes_w, votes_f, votes_l FROM trade_listings WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    if (!listingRes.rows[0]) {
+      await client.query('ROLLBACK');
+      return { status: 'not_found' };
+    }
+
+    const ins = await client.query(
+      `INSERT INTO trade_votes (listing_id, voter_key, vote)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (listing_id, voter_key) DO NOTHING`,
+      [id, voterKey, vote],
+    );
+
+    if ((ins.rowCount ?? 0) === 0) {
+      const existing = await client.query<{ vote: VoteChoice }>(
+        'SELECT vote FROM trade_votes WHERE listing_id = $1 AND voter_key = $2',
+        [id, voterKey],
+      );
+      await client.query('COMMIT');
+      const row = listingRes.rows[0];
+      return {
+        status: 'already_voted',
+        userVote: existing.rows[0]?.vote ?? vote,
+        votes: { w: Number(row.votes_w), f: Number(row.votes_f), l: Number(row.votes_l) },
+      };
+    }
+
+    const col = vote === 'w' ? 'votes_w' : vote === 'f' ? 'votes_f' : 'votes_l';
+    const upd = await client.query<{ votes_w: number; votes_f: number; votes_l: number }>(
+      `UPDATE trade_listings SET ${col} = ${col} + 1 WHERE id = $1 RETURNING votes_w, votes_f, votes_l`,
+      [id],
+    );
+    await client.query('COMMIT');
+    const row = upd.rows[0];
+    return {
+      status: 'ok',
+      userVote: vote,
+      votes: { w: Number(row.votes_w), f: Number(row.votes_f), l: Number(row.votes_l) },
+    };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export async function updateListingStatusAsync(
