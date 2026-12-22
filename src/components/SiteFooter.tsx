@@ -13,16 +13,16 @@ export function SiteFooter() {
           Community trade estimates. Not affiliated with Roblox or Gamer Robot.
         </div>
         <div className="flex items-center gap-4">
-          <Link href="/" className="hover:text-gold-text transition-colors">
+          <Link href="/" prefetch={false} className="hover:text-gold-text transition-colors">
             Values
           </Link>
-          <Link href="/calculator" className="hover:text-gold-text transition-colors">
+          <Link href="/calculator" prefetch={false} className="hover:text-gold-text transition-colors">
             Calculator
           </Link>
-          <Link href="/stock" className="hover:text-gold-text transition-colors">
+          <Link href="/stock" prefetch={false} className="hover:text-gold-text transition-colors">
             Stock
           </Link>
-          <Link href="/trades" className="hover:text-gold-text transition-colors">
+          <Link href="/trades" prefetch={false} className="hover:text-gold-text transition-colors">
             Listings
           </Link>
         </div>

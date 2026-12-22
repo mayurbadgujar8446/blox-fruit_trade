@@ -28,16 +28,38 @@ export function StockClient({ initial }: { initial: StockSnapshot }) {
   }, []);
 
   useEffect(() => {
-    const poll = setInterval(async () => {
+    const POLL_MS = 120_000;
+    let lastFetch = initial.fetchedAt || Date.now();
+
+    const fetchStock = async () => {
       try {
         const res = await fetch('/api/stock');
-        if (res.ok) setStock((await res.json()) as StockSnapshot);
+        if (res.ok) {
+          lastFetch = Date.now();
+          setStock((await res.json()) as StockSnapshot);
+        }
       } catch {
         // Keep current snapshot on transient failure
       }
-    }, 30_000);
-    return () => clearInterval(poll);
-  }, []);
+    };
+
+    const poll = setInterval(() => {
+      if (document.hidden) return;
+      void fetchStock();
+    }, POLL_MS);
+
+    const onVisibility = () => {
+      if (!document.hidden && Date.now() - lastFetch >= POLL_MS) {
+        void fetchStock();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [initial.fetchedAt]);
 
   async function manualRefresh() {
     setRefreshing(true);
@@ -186,7 +208,7 @@ export function StockClient({ initial }: { initial: StockSnapshot }) {
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
             <SourceBadge source={stock.source} title={stock.warning} />
-            <span className="text-xs text-muted">Auto-refreshes every 30s</span>
+            <span className="text-xs text-muted">Auto-refreshes every 2m</span>
           </div>
           <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-ink">
             Live Dealer <span className="text-gold-text">Stock</span>

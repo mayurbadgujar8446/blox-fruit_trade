@@ -1,7 +1,7 @@
 import { ValueListClient } from '@/components/ValueListClient';
 import { getValues } from '@/lib/upstream';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 60;
 
 export default async function HomePage() {
   const initial = await getValues();
