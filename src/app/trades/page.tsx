@@ -1,6 +1,7 @@
 import { TradesClient } from '@/components/TradesClient';
-import { readStore } from '@/lib/store';
+import { listListingsAsync } from '@/lib/store';
 import { getValues } from '@/lib/upstream';
+import { getCurrentUser } from '@/lib/user-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,12 +10,17 @@ export default async function TradesPage({
 }: {
   searchParams: Promise<{ offer?: string; want?: string }>;
 }) {
-  const [values, params] = await Promise.all([getValues(), searchParams]);
-  const store = readStore();
+  const [values, listings, user, params] = await Promise.all([
+    getValues(),
+    listListingsAsync(),
+    getCurrentUser(),
+    searchParams,
+  ]);
   return (
     <TradesClient
-      initialListings={store.listings}
+      initialListings={listings}
       items={values.items}
+      initialUser={user}
       prefillOffer={params.offer}
       prefillWant={params.want}
     />

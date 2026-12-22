@@ -1,17 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
   Clock,
   ListChecks,
+  LogIn,
+  LogOut,
   Menu,
   ShieldCheck,
+  User,
   X,
 } from 'lucide-react';
+import { authClient } from '@/lib/auth-client';
 
 const NAV = [
   { href: '/', label: 'Value List', icon: BarChart3 },
@@ -23,7 +27,16 @@ const NAV = [
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const { data: session, isPending } = authClient.useSession();
+  const user = session?.user ?? null;
+
+  async function handleSignOut() {
+    await authClient.signOut();
+    setOpen(false);
+    router.refresh();
+  }
 
   return (
     <header
@@ -49,14 +62,14 @@ export function SiteHeader() {
           </div>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-1">
+        <nav className="hidden lg:flex items-center gap-1">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
             return (
               <Link
                 key={href}
                 href={href}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium transition-all border ${
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all border ${
                   active
                     ? 'bg-gold/20 text-ink border-gold/70 shadow-[inset_0_1px_0_rgba(240,240,240,0.2)]'
                     : 'text-muted border-transparent hover:text-ink hover:bg-surface hover:border-border-line'
@@ -72,18 +85,54 @@ export function SiteHeader() {
           })}
         </nav>
 
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-label="Toggle navigation"
-          className="md:hidden p-2 rounded-lg border border-border-line bg-surface text-ink"
-        >
-          {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+        <div className="flex items-center gap-2">
+          {!isPending && user ? (
+            <div className="hidden sm:flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border-line bg-inset text-xs font-semibold text-ink max-w-[150px]">
+                <User className="w-3.5 h-3.5 text-gold-text shrink-0" />
+                <span className="truncate">{user.name}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title="Sign Out"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border-line bg-surface text-xs font-medium text-muted hover:text-ink hover:border-[#7C3424] transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Sign Out</span>
+              </button>
+            </div>
+          ) : (
+            <div className="hidden sm:flex items-center gap-1.5">
+              <Link
+                href="/sign-in"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border-line bg-surface text-xs font-semibold text-ink hover:border-[#A1991C] transition-colors"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Sign In
+              </Link>
+              <Link
+                href="/sign-up"
+                className="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#A1991C] text-[#14141C] text-xs font-semibold hover:bg-[#b8af24] transition-colors"
+              >
+                Sign Up
+              </Link>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-label="Toggle navigation"
+            className="lg:hidden p-2 rounded-lg border border-border-line bg-surface text-ink"
+          >
+            {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        </div>
       </div>
 
       {open && (
-        <div className="md:hidden border-t border-border-line bg-surface px-4 py-3 space-y-1">
+        <div className="lg:hidden border-t border-border-line bg-surface px-4 py-3 space-y-1.5">
           {NAV.map(({ href, label, icon: Icon }) => {
             const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
             return (
@@ -105,6 +154,42 @@ export function SiteHeader() {
               </Link>
             );
           })}
+
+          <div className="pt-2 mt-2 border-t border-[var(--border-soft)] flex flex-col gap-2">
+            {user ? (
+              <>
+                <div className="px-3 py-1.5 text-xs font-semibold text-ink flex items-center gap-2">
+                  <User className="w-3.5 h-3.5 text-gold-text" />
+                  {user.name}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-border-line bg-inset text-sm font-medium text-ink"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href="/sign-in"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-border-line bg-inset text-sm font-semibold text-ink"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/sign-up"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center justify-center px-3 py-2 rounded-lg bg-[#A1991C] text-[#14141C] text-sm font-semibold"
+                >
+                  Sign Up
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </header>

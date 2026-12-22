@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '@/lib/auth';
 import { slugify } from '@/lib/format';
-import { updateStore } from '@/lib/store';
+import { deleteOverrideAsync, upsertOverrideAsync } from '@/lib/store';
 import type { ItemCategory, ItemOverride } from '@/lib/types';
 
 function numOrNull(v: unknown): number | null | undefined {
@@ -67,29 +67,7 @@ export async function POST(req: NextRequest) {
     updatedAt: new Date().toISOString(),
   };
 
-  updateStore((store) => {
-    store.overrides[id] = {
-      ...store.overrides[id],
-      ...override,
-      value: {
-        ...store.overrides[id]?.value,
-        ...(override.value?.regular !== undefined ? { regular: override.value.regular } : {}),
-        ...(override.value?.permanent !== undefined ? { permanent: override.value.permanent } : {}),
-      },
-      demand: {
-        ...store.overrides[id]?.demand,
-        ...(override.demand?.regular !== undefined ? { regular: override.demand.regular } : {}),
-        ...(override.demand?.permanent !== undefined ? { permanent: override.demand.permanent } : {}),
-      },
-      trend: {
-        ...store.overrides[id]?.trend,
-        ...(override.trend?.regular !== undefined ? { regular: override.trend.regular } : {}),
-        ...(override.trend?.permanent !== undefined ? { permanent: override.trend.permanent } : {}),
-      },
-    };
-    return store;
-  });
-
+  await upsertOverrideAsync(override);
   return NextResponse.json({ ok: true, id });
 }
 
@@ -101,9 +79,6 @@ export async function DELETE(req: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: 'Missing id' }, { status: 400 });
   }
-  updateStore((store) => {
-    delete store.overrides[id];
-    return store;
-  });
+  await deleteOverrideAsync(id);
   return NextResponse.json({ ok: true });
 }

@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { readStore, updateStore } from '@/lib/store';
+import { createListingAsync, listListingsAsync } from '@/lib/store';
 import { getValues } from '@/lib/upstream';
+import { getCurrentUser } from '@/lib/user-auth';
 import { evaluateTrade } from '@/lib/wfl';
 import { itemEffectiveValue } from '@/lib/format';
 import type { TradeListing, TradeSlot } from '@/lib/types';
@@ -9,8 +10,8 @@ import type { TradeListing, TradeSlot } from '@/lib/types';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const store = readStore();
-  return NextResponse.json({ listings: store.listings });
+  const listings = await listListingsAsync();
+  return NextResponse.json({ listings });
 }
 
 interface IncomingSlot {
@@ -20,6 +21,14 @@ interface IncomingSlot {
 }
 
 export async function POST(req: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: 'Please sign in or create an account to post a trade listing.' },
+      { status: 401 },
+    );
+  }
+
   try {
     const body = (await req.json()) as {
       traderName?: string;
@@ -29,7 +38,7 @@ export async function POST(req: NextRequest) {
       lookingFor?: IncomingSlot[];
     };
 
-    const traderName = String(body.traderName ?? '').trim().slice(0, 32);
+    const traderName = String(body.traderName || user.name).trim().slice(0, 32);
     const contact = String(body.contact ?? '').trim().slice(0, 64);
     const note = String(body.note ?? '').trim().slice(0, 220);
 
@@ -81,6 +90,8 @@ export async function POST(req: NextRequest) {
 
     const listing: TradeListing = {
       id: crypto.randomUUID(),
+      ownerId: user.id,
+      ownerName: user.name,
       traderName,
       contact,
       note,
@@ -95,11 +106,7 @@ export async function POST(req: NextRequest) {
       votes: { w: 0, f: 0, l: 0 },
     };
 
-    updateStore((store) => {
-      store.listings = [listing, ...store.listings].slice(0, 200);
-      return store;
-    });
-
+    await createListingAsync(listing);
     return NextResponse.json({ listing }, { status: 201 });
   } catch {
     return NextResponse.json({ error: 'Invalid trade listing payload.' }, { status: 400 });

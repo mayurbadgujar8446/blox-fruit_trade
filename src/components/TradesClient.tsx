@@ -1,19 +1,30 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Lock,
+  LogIn,
   Plus,
   Search,
   ThumbsDown,
   ThumbsUp,
   Scale,
+  Trash2,
   X,
 } from 'lucide-react';
 import { ItemAvatar } from '@/components/ItemAvatar';
+import { authClient } from '@/lib/auth-client';
 import { compactValue, itemEffectiveValue, normalizeQuery, timeAgo } from '@/lib/format';
 import { evaluateTrade, wflToneColor } from '@/lib/wfl';
 import type { BloxItem, TradeListing } from '@/lib/types';
+
+interface SimpleUser {
+  id: string;
+  name: string;
+  email: string;
+}
 
 interface DraftSlot {
   uid: string;
@@ -41,23 +52,35 @@ function parsePrefill(raw: string | undefined, items: BloxItem[]): DraftSlot[] {
 export function TradesClient({
   initialListings,
   items,
+  initialUser,
   prefillOffer,
   prefillWant,
 }: {
   initialListings: TradeListing[];
   items: BloxItem[];
+  initialUser: SimpleUser | null;
   prefillOffer?: string;
   prefillWant?: string;
 }) {
+  const { data: sessionData } = authClient.useSession();
+  const user: SimpleUser | null = sessionData?.user
+    ? {
+        id: sessionData.user.id,
+        name: sessionData.user.name,
+        email: sessionData.user.email,
+      }
+    : initialUser;
+
   const hasPrefill = Boolean(prefillOffer || prefillWant);
   const [listings, setListings] = useState<TradeListing[]>(initialListings);
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'closed'>('all');
   const [search, setSearch] = useState('');
-  const [showModal, setShowModal] = useState(hasPrefill);
+  const [showModal, setShowModal] = useState(hasPrefill && Boolean(initialUser));
+  const [showAuthPrompt, setShowAuthPrompt] = useState(hasPrefill && !initialUser);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const [traderName, setTraderName] = useState('');
+  const [traderName, setTraderName] = useState(initialUser?.name ?? '');
   const [contact, setContact] = useState('');
   const [note, setNote] = useState('');
   const [offerDraft, setOfferDraft] = useState<DraftSlot[]>(() => parsePrefill(prefillOffer, items));
@@ -66,6 +89,14 @@ export function TradesClient({
   const [addKind, setAddKind] = useState<'regular' | 'permanent'>('regular');
 
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+
+  const currentNextUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    if (prefillOffer) params.set('offer', prefillOffer);
+    if (prefillWant) params.set('want', prefillWant);
+    const qs = params.toString();
+    return qs ? `/trades?${qs}` : '/trades';
+  }, [prefillOffer, prefillWant]);
 
   const draftOfferTotal = offerDraft.reduce((sum, s) => {
     const it = byId.get(s.itemId);
@@ -92,6 +123,16 @@ export function TradesClient({
     });
   }, [listings, statusFilter, search]);
 
+  function openPostModal() {
+    if (!user) {
+      setShowAuthPrompt(true);
+      return;
+    }
+    if (!traderName) setTraderName(user.name);
+    setError('');
+    setShowModal(true);
+  }
+
   function addDraftSlot(side: 'offer' | 'want') {
     if (!addItemId) return;
     const item = byId.get(addItemId);
@@ -117,7 +158,7 @@ export function TradesClient({
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          traderName,
+          traderName: traderName || user?.name || '',
           contact,
           note,
           offering: offerDraft.map((s) => ({ itemId: s.itemId, kind: s.kind, quantity: s.quantity })),
@@ -125,12 +166,16 @@ export function TradesClient({
         }),
       });
       const json = (await res.json()) as { listing?: TradeListing; error?: string };
+      if (res.status === 401) {
+        setShowModal(false);
+        setShowAuthPrompt(true);
+        return;
+      }
       if (!res.ok || !json.listing) {
         setError(json.error ?? 'Could not post trade listing.');
         return;
       }
       setListings((prev) => [json.listing!, ...prev]);
-      setTraderName('');
       setContact('');
       setNote('');
       setOfferDraft([]);
@@ -153,6 +198,25 @@ export function TradesClient({
     }
   }
 
+  async function toggleOwnStatus(listing: TradeListing) {
+    const next = listing.status === 'open' ? 'closed' : 'open';
+    const res = await fetch(`/api/trades/${encodeURIComponent(listing.id)}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status: next }),
+    });
+    if (res.ok) {
+      setListings((prev) => prev.map((l) => (l.id === listing.id ? { ...l, status: next } : l)));
+    }
+  }
+
+  async function deleteOwnListing(id: string) {
+    const res = await fetch(`/api/trades/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (res.ok) {
+      setListings((prev) => prev.filter((l) => l.id !== id));
+    }
+  }
+
   return (
     <div className="space-y-6">
       <section className="panel rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -161,15 +225,15 @@ export function TradesClient({
             Trade <span className="text-gold-text">Listings</span>
           </h1>
           <p className="text-sm text-muted">
-            Post your offers, browse active trades, and vote W / F / L on community deals.
+            Browse offers and vote W / F / L freely. Sign in to post and manage your own trades.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => setShowModal(true)}
+          onClick={openPostModal}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#A1991C] text-[#14141C] font-semibold text-sm hover:bg-[#b8af24] transition-colors self-start sm:self-auto cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          {user ? <Plus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
           Post Trade Listing
         </button>
       </section>
@@ -211,6 +275,7 @@ export function TradesClient({
         ) : (
           filtered.map((listing) => {
             const tone = wflToneColor(listing.verdict);
+            const isOwner = Boolean(user && listing.ownerId && listing.ownerId === user.id);
             return (
               <article key={listing.id} className="panel rounded-2xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -231,6 +296,11 @@ export function TradesClient({
                     >
                       {listing.status}
                     </span>
+                    {isOwner && (
+                      <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border border-[#A1991C]/50 bg-[#A1991C]/15 text-gold-text font-semibold">
+                        Yours
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -315,7 +385,26 @@ export function TradesClient({
                   <p className="text-xs text-muted italic">
                     {listing.note || 'No extra note provided.'}
                   </p>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {isOwner && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => toggleOwnStatus(listing)}
+                          className="px-2.5 py-1 rounded-lg text-xs border border-border-line bg-surface hover:border-[#A1991C] text-ink cursor-pointer"
+                        >
+                          {listing.status === 'open' ? 'Close' : 'Reopen'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteOwnListing(listing.id)}
+                          title="Delete listing"
+                          className="p-1.5 rounded-lg border border-[#7C3424]/70 bg-[#7C3424]/18 text-sand-text hover:text-ink cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => castVote(listing.id, 'w')}
@@ -348,8 +437,60 @@ export function TradesClient({
         )}
       </div>
 
+      {/* Sign-In Required Prompt */}
+      {showAuthPrompt && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop backdrop-blur-sm"
+          onClick={() => setShowAuthPrompt(false)}
+        >
+          <div
+            className="panel rounded-2xl w-full max-w-md p-6 space-y-4 border-[#A1991C]/50"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#A1991C]/20 border border-[#A1991C]/55 flex items-center justify-center shrink-0">
+                  <LogIn className="w-5 h-5 text-gold-text" />
+                </div>
+                <div>
+                  <h2 className="font-display font-bold text-lg text-ink">Sign in to post trades</h2>
+                  <p className="text-xs text-muted">
+                    Only signed-in users can publish trade listings.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAuthPrompt(false)}
+                className="p-1 rounded-lg text-muted hover:text-ink cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-sm text-muted">
+              Values, calculator, live stock, browsing, and W/F/L voting are completely free without an account.
+              {hasPrefill && ' Your selected calculator items will be saved when you return.'}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <Link
+                href={`/sign-in?next=${encodeURIComponent(currentNextUrl)}`}
+                className="inline-flex items-center justify-center py-2.5 rounded-xl border border-border-line bg-inset text-sm font-semibold text-ink hover:border-[#A1991C]"
+              >
+                Sign In
+              </Link>
+              <Link
+                href={`/sign-up?next=${encodeURIComponent(currentNextUrl)}`}
+                className="inline-flex items-center justify-center py-2.5 rounded-xl bg-[#A1991C] text-[#14141C] text-sm font-semibold hover:bg-[#b8af24]"
+              >
+                Sign Up
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Post Trade Modal */}
-      {showModal && (
+      {showModal && user && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop backdrop-blur-sm"
           onClick={() => setShowModal(false)}
@@ -360,7 +501,10 @@ export function TradesClient({
             className="panel rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto p-6 space-y-4 border-[#A1991C]/50"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display font-bold text-xl text-ink">Post a Trade Listing</h2>
+              <div>
+                <h2 className="font-display font-bold text-xl text-ink">Post a Trade Listing</h2>
+                <p className="text-xs text-muted">Posting as {user.name}</p>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}

@@ -1,6 +1,6 @@
 import { FALLBACK_ITEMS, buildFallbackStock } from './fallback-data';
 import { slugify } from './format';
-import { readStore } from './store';
+import { loadStoreAsync } from './store';
 import type {
   BloxItem,
   ItemCategory,
@@ -283,7 +283,7 @@ export async function getValues({
   force = false,
   includeHidden = false,
 }: { force?: boolean; includeHidden?: boolean } = {}): Promise<ValuesResponse> {
-  const store = readStore();
+  const store = await loadStoreAsync();
   let rawItems: BloxItem[];
   let source: ValuesResponse['source'] = 'fallback';
   let fetchedAt = valuesCache.at || Date.now();
@@ -464,7 +464,7 @@ function parseDealerSide(
 }
 
 export async function getStock({ force = false }: { force?: boolean } = {}): Promise<StockSnapshot> {
-  const store = readStore();
+  const store = await loadStoreAsync();
   const values = await getValues();
   const byName = new Map(values.items.map((i) => [i.name.toLowerCase(), i]));
 
