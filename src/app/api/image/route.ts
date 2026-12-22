@@ -32,7 +32,9 @@ export async function GET(req: NextRequest) {
       status: 200,
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=604800, immutable',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'CDN-Cache-Control': 'public, s-maxage=31536000, immutable',
+        'Vercel-CDN-Cache-Control': 'public, s-maxage=31536000, immutable',
         'Cross-Origin-Resource-Policy': 'same-origin',
       },
     });

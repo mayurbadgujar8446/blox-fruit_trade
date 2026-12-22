@@ -11,13 +11,13 @@ export default async function TradesPage({
 }: {
   searchParams: Promise<{ offer?: string; want?: string }>;
 }) {
-  const [values, listings, user, voterKey, params] = await Promise.all([
+  const [values, listings, user, params] = await Promise.all([
     getValues(),
     listListingsAsync(),
     getCurrentUser(),
-    getVoterKey(),
     searchParams,
   ]);
+  const voterKey = await getVoterKey(user);
   const userVotes = await getVotesByVoterAsync(voterKey);
   return (
     <TradesClient

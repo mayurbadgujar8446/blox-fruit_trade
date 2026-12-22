@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isAdminAuthenticated } from '@/lib/auth';
 import {
   deleteListingAsync,
   getListingByIdAsync,
@@ -8,17 +7,16 @@ import {
 import { getCurrentUser } from '@/lib/user-auth';
 
 async function canModifyListing(id: string): Promise<{ allowed: boolean; exists: boolean; authenticated: boolean }> {
-  const isAdmin = await isAdminAuthenticated();
   const user = await getCurrentUser();
-  if (!isAdmin && !user) {
+  if (!user) {
     return { allowed: false, exists: true, authenticated: false };
   }
   const existing = await getListingByIdAsync(id);
   if (!existing) {
     return { allowed: false, exists: false, authenticated: true };
   }
-  const isOwner = Boolean(user && existing.ownerId && existing.ownerId === user.id);
-  return { allowed: isAdmin || isOwner, exists: true, authenticated: true };
+  const isOwner = Boolean(existing.ownerId && existing.ownerId === user.id);
+  return { allowed: user.isAdmin || isOwner, exists: true, authenticated: true };
 }
 
 export async function PATCH(

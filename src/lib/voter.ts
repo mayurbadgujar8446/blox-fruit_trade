@@ -1,13 +1,13 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { NextRequest } from 'next/server';
-import { getCurrentUser } from './user-auth';
+import { getCurrentUser, type SessionUser } from './user-auth';
 
 export const VOTER_COOKIE = 'bft_voter_id';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function getVoterKey(): Promise<string | null> {
-  const user = await getCurrentUser();
+export async function getVoterKey(existingUser?: SessionUser | null): Promise<string | null> {
+  const user = existingUser === undefined ? await getCurrentUser() : existingUser;
   if (user) return `user:${user.id}`;
   const jar = await cookies();
   const raw = jar.get(VOTER_COOKIE)?.value;

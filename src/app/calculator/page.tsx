@@ -1,13 +1,9 @@
 import { CalculatorClient } from '@/components/CalculatorClient';
 import { getValues } from '@/lib/upstream';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 1800;
 
-export default async function CalculatorPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ offer?: string }>;
-}) {
-  const [initial, params] = await Promise.all([getValues(), searchParams]);
-  return <CalculatorClient initial={initial} initialOfferId={params.offer} />;
+export default async function CalculatorPage() {
+  const initial = await getValues();
+  return <CalculatorClient initial={initial} />;
 }

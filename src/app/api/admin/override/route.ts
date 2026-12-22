@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '@/lib/auth';
 import { slugify } from '@/lib/format';
@@ -68,6 +69,9 @@ export async function POST(req: NextRequest) {
   };
 
   await upsertOverrideAsync(override);
+  revalidatePath('/');
+  revalidatePath('/calculator');
+  revalidatePath('/stock');
   return NextResponse.json({ ok: true, id });
 }
 
@@ -80,5 +84,8 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: 'Missing id' }, { status: 400 });
   }
   await deleteOverrideAsync(id);
+  revalidatePath('/');
+  revalidatePath('/calculator');
+  revalidatePath('/stock');
   return NextResponse.json({ ok: true });
 }

@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { isAdminAuthenticated } from '@/lib/auth';
 import { saveSettingsAndStockAsync } from '@/lib/store';
@@ -17,5 +18,8 @@ export async function PATCH(req: NextRequest) {
   };
 
   const result = await saveSettingsAndStockAsync(body);
+  revalidatePath('/');
+  revalidatePath('/calculator');
+  revalidatePath('/stock');
   return NextResponse.json(result);
 }

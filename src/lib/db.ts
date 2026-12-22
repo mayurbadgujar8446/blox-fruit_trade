@@ -17,8 +17,8 @@ export function getPool(): Pool | null {
     const connectionString = process.env.DATABASE_URL!;
     _pool = new Pool({
       connectionString,
-      max: 5,
-      idleTimeoutMillis: 30_000,
+      max: 3,
+      idleTimeoutMillis: 10_000,
       ssl: isLocalConnection(connectionString) ? undefined : { rejectUnauthorized: false },
     });
   }

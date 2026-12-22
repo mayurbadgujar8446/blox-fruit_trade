@@ -2,10 +2,34 @@ import { NextRequest, NextResponse } from 'next/server';
 import { toNextJsHandler } from 'better-auth/next-js';
 import type { Pool } from 'pg';
 import { isAdminEmail, verifyPassword } from '@/lib/auth';
+import { AUTH_HINT_COOKIE } from '@/lib/auth-hint';
 import { ensureSchema } from '@/lib/db';
 import { getAuth } from '@/lib/user-auth';
 
 export const dynamic = 'force-dynamic';
+
+function withAuthHint(res: Response, hint: 'user' | 'admin' | null): NextResponse {
+  const nextRes = new NextResponse(res.body, {
+    status: res.status,
+    headers: new Headers(res.headers),
+  });
+  if (hint === null) {
+    nextRes.cookies.set(AUTH_HINT_COOKIE, '', {
+      path: '/',
+      maxAge: 0,
+      sameSite: 'lax',
+      httpOnly: false,
+    });
+  } else {
+    nextRes.cookies.set(AUTH_HINT_COOKIE, hint, {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 30,
+      sameSite: 'lax',
+      httpOnly: false,
+    });
+  }
+  return nextRes;
+}
 
 async function syncAdminAccount(
   pool: Pool,
@@ -68,9 +92,10 @@ async function handle(req: NextRequest) {
       }
       const nextHeaders = new Headers(req.headers);
       nextHeaders.delete('content-length');
-      return handlers.POST(
+      const res = await handlers.POST(
         new Request(req.url, { method: 'POST', headers: nextHeaders, body: rawBody }),
       );
+      return res.ok ? withAuthHint(res, 'user') : res;
     }
 
     if (pathname.endsWith('/sign-in/email')) {
@@ -84,7 +109,8 @@ async function handle(req: NextRequest) {
       } catch {
         email = '';
       }
-      if (isAdminEmail(email)) {
+      const adminLogin = isAdminEmail(email);
+      if (adminLogin) {
         if (!verifyPassword(password)) {
           return NextResponse.json(
             { message: 'Invalid email or password.' },
@@ -95,9 +121,15 @@ async function handle(req: NextRequest) {
       }
       const nextHeaders = new Headers(req.headers);
       nextHeaders.delete('content-length');
-      return handlers.POST(
+      const res = await handlers.POST(
         new Request(req.url, { method: 'POST', headers: nextHeaders, body: rawBody }),
       );
+      return res.ok ? withAuthHint(res, adminLogin ? 'admin' : 'user') : res;
+    }
+
+    if (pathname.endsWith('/sign-out')) {
+      const res = await handlers.POST(req);
+      return res.ok ? withAuthHint(res, null) : res;
     }
 
     return handlers.POST(req);
