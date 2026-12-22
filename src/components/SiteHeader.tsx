@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -22,18 +22,38 @@ const NAV = [
   { href: '/calculator', label: 'Calculator', icon: ArrowLeftRight },
   { href: '/stock', label: 'Live Stock', icon: Clock },
   { href: '/trades', label: 'Trade Board', icon: ListChecks },
-  { href: '/admin', label: 'Admin', icon: ShieldCheck },
 ];
 
 export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user ?? null;
 
+  useEffect(() => {
+    if (!user?.id) {
+      setIsAdmin(false);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/admin/login')
+      .then((res) => (res.ok ? res.json() : { authenticated: false }))
+      .then((json: { authenticated?: boolean }) => {
+        if (!cancelled) setIsAdmin(Boolean(json.authenticated));
+      })
+      .catch(() => {
+        if (!cancelled) setIsAdmin(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
   async function handleSignOut() {
     await authClient.signOut();
+    setIsAdmin(false);
     setOpen(false);
     router.refresh();
   }
@@ -84,13 +104,34 @@ export function SiteHeader() {
               </Link>
             );
           })}
+          {isAdmin && (
+            <Link
+              href="/admin"
+              prefetch={false}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all border ${
+                pathname.startsWith('/admin')
+                  ? 'bg-gold/20 text-ink border-gold/70 shadow-[inset_0_1px_0_rgba(240,240,240,0.2)]'
+                  : 'text-muted border-transparent hover:text-ink hover:bg-surface hover:border-border-line'
+              }`}
+            >
+              <ShieldCheck
+                className="w-4 h-4"
+                style={pathname.startsWith('/admin') ? { color: 'var(--accent-gold-text)' } : undefined}
+              />
+              Admin
+            </Link>
+          )}
         </nav>
 
         <div className="flex items-center gap-2">
           {!isPending && user ? (
             <div className="hidden sm:flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border-line bg-inset text-xs font-semibold text-ink max-w-[150px]">
-                <User className="w-3.5 h-3.5 text-gold-text shrink-0" />
+                {isAdmin ? (
+                  <ShieldCheck className="w-3.5 h-3.5 text-gold-text shrink-0" />
+                ) : (
+                  <User className="w-3.5 h-3.5 text-gold-text shrink-0" />
+                )}
                 <span className="truncate">{user.name}</span>
               </span>
               <button
@@ -158,12 +199,34 @@ export function SiteHeader() {
               </Link>
             );
           })}
+          {isAdmin && (
+            <Link
+              href="/admin"
+              prefetch={false}
+              onClick={() => setOpen(false)}
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium border ${
+                pathname.startsWith('/admin')
+                  ? 'bg-gold/20 text-ink border-gold/65'
+                  : 'text-muted border-transparent hover:text-ink hover:bg-inset'
+              }`}
+            >
+              <ShieldCheck
+                className="w-4 h-4"
+                style={pathname.startsWith('/admin') ? { color: 'var(--accent-gold-text)' } : undefined}
+              />
+              Admin
+            </Link>
+          )}
 
           <div className="pt-2 mt-2 border-t border-[var(--border-soft)] flex flex-col gap-2">
             {user ? (
               <>
                 <div className="px-3 py-1.5 text-xs font-semibold text-ink flex items-center gap-2">
-                  <User className="w-3.5 h-3.5 text-gold-text" />
+                  {isAdmin ? (
+                    <ShieldCheck className="w-3.5 h-3.5 text-gold-text" />
+                  ) : (
+                    <User className="w-3.5 h-3.5 text-gold-text" />
+                  )}
                   {user.name}
                 </div>
                 <button

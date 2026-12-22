@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Edit3,
-  Lock,
   LogOut,
   Plus,
   RotateCcw,
@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { SourceBadge } from '@/components/SourceBadge';
+import { authClient } from '@/lib/auth-client';
 import { compactValue, normalizeQuery } from '@/lib/format';
 import type {
   AppSettings,
@@ -34,17 +35,14 @@ interface AdminPayload {
 
 type Tab = 'items' | 'trades' | 'stock' | 'settings';
 
-export function AdminClient({ initialAuthenticated }: { initialAuthenticated: boolean }) {
-  const [authed, setAuthed] = useState(initialAuthenticated);
-  const [password, setPassword] = useState('');
-  const [loginError, setLoginError] = useState('');
+export function AdminClient({ adminEmail }: { adminEmail: string }) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>('items');
   const [data, setData] = useState<AdminPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState('');
   const [search, setSearch] = useState('');
 
-  // Edit/Add item modal
   const [editing, setEditing] = useState<{
     id?: string;
     isCustom?: boolean;
@@ -60,7 +58,6 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
     hidden: boolean;
   } | null>(null);
 
-  // Stock & settings draft
   const [normalCsv, setNormalCsv] = useState('');
   const [mirageCsv, setMirageCsv] = useState('');
   const [manualStockEnabled, setManualStockEnabled] = useState(false);
@@ -77,7 +74,7 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
     try {
       const res = await fetch('/api/admin/data');
       if (res.status === 401) {
-        setAuthed(false);
+        router.push('/sign-in?next=/admin');
         return;
       }
       if (res.ok) {
@@ -95,30 +92,14 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
   }
 
   useEffect(() => {
-    if (authed) void loadAdminData();
-  }, [authed]);
-
-  async function handleLogin(e: React.FormEvent) {
-    e.preventDefault();
-    setLoginError('');
-    const res = await fetch('/api/admin/login', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ password }),
-    });
-    if (!res.ok) {
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
-      setLoginError(json.error ?? 'Invalid password.');
-      return;
-    }
-    setPassword('');
-    setAuthed(true);
-  }
+    void loadAdminData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function logout() {
-    await fetch('/api/admin/login', { method: 'DELETE' });
-    setAuthed(false);
-    setData(null);
+    await authClient.signOut();
+    router.push('/');
+    router.refresh();
   }
 
   async function saveItem(e: React.FormEvent) {
@@ -187,49 +168,6 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
     }
   }
 
-  if (!authed) {
-    return (
-      <div className="max-w-md mx-auto mt-10 panel rounded-2xl p-6 space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-[#A1991C]/18 border border-[#A1991C]/50 flex items-center justify-center">
-            <Lock className="w-5 h-5 text-gold-text" />
-          </div>
-          <div>
-            <h1 className="font-display font-bold text-xl text-ink">Admin Panel</h1>
-            <p className="text-xs text-muted">Sign in to manage values, stock, and listings.</p>
-          </div>
-        </div>
-
-        {loginError && (
-          <div className="rounded-lg border border-[#7C3424] bg-[#7C3424]/25 px-3 py-2 text-xs text-ink">
-            {loginError}
-          </div>
-        )}
-
-        <form onSubmit={handleLogin} className="space-y-3">
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Admin password"
-            className="w-full px-3.5 py-2.5 rounded-xl bg-inset border border-border-line text-sm text-ink focus:outline-none focus:border-[#A1991C]"
-          />
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-xl bg-[#A1991C] text-[#14141C] font-semibold text-sm hover:bg-[#b8af24] cursor-pointer"
-          >
-            Sign In
-          </button>
-        </form>
-
-        <p className="text-[11px] text-muted">
-          Set <code className="text-sand-text">ADMIN_PASSWORD</code> in <code className="text-sand-text">.env.local</code> before deploying. Default local password: <code className="text-ink">admin123</code>.
-        </p>
-      </div>
-    );
-  }
-
   const filteredItems = (data?.values.items ?? []).filter((item) =>
     normalizeQuery(item.name).includes(normalizeQuery(search)),
   );
@@ -263,6 +201,7 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
             {data && <SourceBadge source={data.values.source} />}
           </div>
           <h1 className="font-display font-bold text-2xl text-ink">Admin Panel</h1>
+          <p className="text-xs text-muted">{adminEmail}</p>
         </div>
 
         <button
@@ -309,7 +248,6 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
         <div className="panel rounded-2xl p-8 text-center text-sm text-muted">Loading admin data…</div>
       ) : null}
 
-      {/* Values Tab */}
       {data && tab === 'items' && (
         <div className="panel rounded-2xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row gap-3 justify-between">
@@ -407,7 +345,6 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
         </div>
       )}
 
-      {/* Trades Tab */}
       {data && tab === 'trades' && (
         <div className="panel rounded-2xl p-5 space-y-3">
           {data.listings.length === 0 ? (
@@ -453,7 +390,6 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
         </div>
       )}
 
-      {/* Manual Stock Tab */}
       {data && tab === 'stock' && (
         <div className="panel rounded-2xl p-5 space-y-4 max-w-2xl">
           <label className="flex items-center gap-3 cursor-pointer">
@@ -505,7 +441,6 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
         </div>
       )}
 
-      {/* Settings Tab */}
       {data && tab === 'settings' && (
         <div className="panel rounded-2xl p-5 space-y-4 max-w-2xl">
           <div className="flex items-center gap-2 text-sm font-semibold text-ink">
@@ -549,7 +484,6 @@ export function AdminClient({ initialAuthenticated }: { initialAuthenticated: bo
         </div>
       )}
 
-      {/* Edit / Add Item Modal */}
       {editing && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop backdrop-blur-sm"

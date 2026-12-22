@@ -39,7 +39,6 @@ export function StockClient({ initial }: { initial: StockSnapshot }) {
           setStock((await res.json()) as StockSnapshot);
         }
       } catch {
-        // Keep current snapshot on transient failure
       }
     };
 
@@ -103,7 +102,6 @@ export function StockClient({ initial }: { initial: StockSnapshot }) {
           </div>
         </div>
 
-        {/* Ultra-rare / Notable alerts matching BloxValues thresholds */}
         {ultimates.length > 0 && (
           <div className="rounded-xl border border-[#7C3424] bg-[#7C3424]/26 px-3.5 py-2.5 flex items-center gap-2.5 text-sm">
             <Flame className="w-4 h-4 text-sand-text shrink-0" />
