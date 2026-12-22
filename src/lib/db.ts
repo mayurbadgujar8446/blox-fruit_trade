@@ -103,6 +103,8 @@ CREATE TABLE IF NOT EXISTS "verification" (
   "createdAt" TIMESTAMPTZ DEFAULT NOW(),
   "updatedAt" TIMESTAMPTZ DEFAULT NOW()
 );
+
+DELETE FROM trade_listings WHERE id IN ('seed-1', 'seed-2') AND owner_id IS NULL;
 `;
 
 export async function ensureSchema(): Promise<Pool | null> {

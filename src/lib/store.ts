@@ -130,50 +130,10 @@ function rowToListing(row: TradeRow): TradeListing {
   };
 }
 
-let seededListings = false;
-
-async function ensureSeededListings() {
-  if (seededListings) return;
-  const pool = await ensureSchema();
-  if (!pool) return;
-  const { rows } = await pool.query<{ count: string }>('SELECT COUNT(*)::text AS count FROM trade_listings');
-  if (Number(rows[0]?.count ?? 0) === 0) {
-    for (const l of STARTER_LISTINGS) {
-      await pool.query(
-        `INSERT INTO trade_listings
-          (id, owner_id, owner_name, trader_name, contact, note, offering, looking_for, offering_total, looking_for_total, verdict, diff_percent, status, votes_w, votes_f, votes_l, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-         ON CONFLICT (id) DO NOTHING`,
-        [
-          l.id,
-          null,
-          l.traderName,
-          l.traderName,
-          l.contact,
-          l.note,
-          JSON.stringify(l.offering),
-          JSON.stringify(l.lookingFor),
-          l.offeringTotal,
-          l.lookingForTotal,
-          l.verdict,
-          l.diffPercent,
-          l.status,
-          l.votes.w,
-          l.votes.f,
-          l.votes.l,
-          l.createdAt,
-        ],
-      );
-    }
-  }
-  seededListings = true;
-}
-
 export async function loadStoreAsync(): Promise<AppStore> {
   const pool = await ensureSchema();
   if (!pool) return readStore();
 
-  await ensureSeededListings();
   const base = defaultStore();
 
   const [ovRes, kvRes, trRes] = await Promise.all([
@@ -213,7 +173,6 @@ export async function loadStoreAsync(): Promise<AppStore> {
 export async function listListingsAsync(): Promise<TradeListing[]> {
   const pool = await ensureSchema();
   if (!pool) return readStore().listings;
-  await ensureSeededListings();
   const { rows } = await pool.query<TradeRow>(
     'SELECT * FROM trade_listings ORDER BY created_at DESC LIMIT 200',
   );
