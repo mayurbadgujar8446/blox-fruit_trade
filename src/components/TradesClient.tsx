@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
   Lock,
   LogIn,
   Plus,
@@ -87,8 +88,32 @@ export function TradesClient({
   const [wantDraft, setWantDraft] = useState<DraftSlot[]>(() => parsePrefill(prefillWant, items));
   const [addItemId, setAddItemId] = useState<string>(items[0]?.id ?? '');
   const [addKind, setAddKind] = useState<'regular' | 'permanent'>('regular');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function onDocMouseDown(e: MouseEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', onDocMouseDown);
+    return () => document.removeEventListener('mousedown', onDocMouseDown);
+  }, [pickerOpen]);
 
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const selectedAddItem = addItemId ? byId.get(addItemId) ?? items[0] : items[0];
+
+  const pickerFilteredItems = useMemo(() => {
+    const q = normalizeQuery(pickerSearch);
+    return items.filter((item) => {
+      if (addKind === 'permanent' && !item.value.permanent) return false;
+      if (q && !normalizeQuery(item.name).includes(q)) return false;
+      return true;
+    });
+  }, [items, pickerSearch, addKind]);
 
   const currentNextUrl = useMemo(() => {
     const params = new URLSearchParams();
@@ -541,22 +566,115 @@ export function TradesClient({
 
             <div className="rounded-xl bg-inset border border-border-line p-3 space-y-2.5">
               <div className="text-xs font-semibold text-muted uppercase tracking-wider">Add Items</div>
-              <div className="flex flex-wrap gap-2">
-                <select
-                  value={addItemId}
-                  onChange={(e) => setAddItemId(e.target.value)}
-                  className="flex-1 min-w-[160px] px-3 py-2 rounded-lg bg-surface border border-border-line text-sm text-ink"
-                >
-                  {items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({compactValue(item.value.regular)})
-                    </option>
-                  ))}
-                </select>
+              <div className="flex flex-wrap items-center gap-2">
+                <div ref={pickerRef} className="relative flex-1 min-w-[200px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPickerOpen((v) => !v);
+                      setPickerSearch('');
+                    }}
+                    className="w-full h-10 px-2.5 rounded-lg bg-surface border border-border-line hover:border-[#A1991C] text-left flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                  >
+                    {selectedAddItem ? (
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <ItemAvatar
+                          name={selectedAddItem.name}
+                          image={selectedAddItem.image}
+                          rarity={selectedAddItem.rarity}
+                          size="sm"
+                          className="!w-7 !h-7 !rounded-md shrink-0"
+                        />
+                        <span className="text-xs font-semibold text-ink truncate">
+                          {selectedAddItem.name}
+                        </span>
+                        <span className="ml-auto shrink-0 font-mono text-[11px] font-semibold text-gold-text tabular-nums bg-inset border border-border-line px-1.5 h-7 inline-flex items-center rounded-md">
+                          {compactValue(
+                            itemEffectiveValue(
+                              selectedAddItem,
+                              addKind === 'permanent' && selectedAddItem.value.permanent
+                                ? 'permanent'
+                                : 'regular',
+                            ),
+                          )}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted">Select item...</span>
+                    )}
+                    <ChevronDown
+                      className={`w-4 h-4 text-muted shrink-0 transition-transform ${
+                        pickerOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {pickerOpen && (
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl bg-surface border border-border-line shadow-xl overflow-hidden">
+                      <div className="p-2 border-b border-border-line bg-inset/60">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="search"
+                            autoFocus
+                            value={pickerSearch}
+                            onChange={(e) => setPickerSearch(e.target.value)}
+                            placeholder="Search item..."
+                            className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-surface border border-border-line text-xs text-ink placeholder:text-muted/75 focus:outline-none focus:border-[#A1991C]"
+                          />
+                        </div>
+                      </div>
+                      <div className="max-h-56 overflow-y-auto p-1.5 space-y-1">
+                        {pickerFilteredItems.map((item) => {
+                          const active = selectedAddItem?.id === item.id;
+                          const effKind =
+                            addKind === 'permanent' && item.value.permanent
+                              ? 'permanent'
+                              : 'regular';
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => {
+                                setAddItemId(item.id);
+                                setPickerOpen(false);
+                              }}
+                              className={`w-full px-2 py-1.5 rounded-lg flex items-center gap-2 text-left transition-colors cursor-pointer border ${
+                                active
+                                  ? 'bg-[#A1991C]/15 border-[#A1991C]/60'
+                                  : 'bg-transparent border-transparent hover:bg-inset hover:border-border-line'
+                              }`}
+                            >
+                              <ItemAvatar
+                                name={item.name}
+                                image={item.image}
+                                rarity={item.rarity}
+                                size="sm"
+                                className="!w-7 !h-7 !rounded-md shrink-0"
+                              />
+                              <span className="text-xs font-medium text-ink truncate flex-1">
+                                {item.name}
+                              </span>
+                              <span className="shrink-0 font-mono text-[11px] font-semibold text-gold-text tabular-nums bg-inset border border-border-line px-1.5 h-7 min-w-[50px] inline-flex items-center justify-center rounded-md">
+                                {compactValue(itemEffectiveValue(item, effKind))}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {pickerFilteredItems.length === 0 && (
+                          <div className="py-4 text-center text-xs text-muted">
+                            No items found.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <select
                   value={addKind}
                   onChange={(e) => setAddKind(e.target.value as 'regular' | 'permanent')}
-                  className="px-3 py-2 rounded-lg bg-surface border border-border-line text-sm text-ink"
+                  className="h-10 px-3 rounded-lg bg-surface border border-border-line text-xs font-medium text-ink"
                 >
                   <option value="regular">Physical</option>
                   <option value="permanent">Permanent</option>
@@ -564,14 +682,14 @@ export function TradesClient({
                 <button
                   type="button"
                   onClick={() => addDraftSlot('offer')}
-                  className="px-3 py-2 rounded-lg bg-[#C49884]/25 border border-[#C49884]/60 text-xs font-semibold text-ink cursor-pointer"
+                  className="h-10 px-3 rounded-lg bg-[#C49884]/25 border border-[#C49884]/60 text-xs font-semibold text-ink hover:bg-[#C49884]/35 cursor-pointer"
                 >
                   + Offer
                 </button>
                 <button
                   type="button"
                   onClick={() => addDraftSlot('want')}
-                  className="px-3 py-2 rounded-lg bg-[#90A463]/25 border border-[#90A463]/60 text-xs font-semibold text-ink cursor-pointer"
+                  className="h-10 px-3 rounded-lg bg-[#90A463]/25 border border-[#90A463]/60 text-xs font-semibold text-ink hover:bg-[#90A463]/35 cursor-pointer"
                 >
                   + Want
                 </button>
@@ -585,18 +703,36 @@ export function TradesClient({
                   <span className="font-mono">{compactValue(draftOfferTotal)}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {offerDraft.map((s) => (
-                    <button
-                      key={s.uid}
-                      type="button"
-                      onClick={() => setOfferDraft((p) => p.filter((x) => x.uid !== s.uid))}
-                      className="text-xs px-2 py-1 rounded-md bg-surface border border-border-line hover:border-[#7C3424] cursor-pointer"
-                    >
-                      {s.quantity > 1 ? `${s.quantity}× ` : ''}
-                      {byId.get(s.itemId)?.name}
-                      {s.kind === 'permanent' ? ' (P)' : ''} ×
-                    </button>
-                  ))}
+                  {offerDraft.map((s) => {
+                    const it = byId.get(s.itemId);
+                    const val = it ? itemEffectiveValue(it, s.kind) * s.quantity : 0;
+                    return (
+                      <button
+                        key={s.uid}
+                        type="button"
+                        onClick={() => setOfferDraft((p) => p.filter((x) => x.uid !== s.uid))}
+                        title={`Remove ${it?.name ?? 'item'}`}
+                        className="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg bg-surface border border-border-line hover:border-[#7C3424] cursor-pointer transition-colors"
+                      >
+                        <ItemAvatar
+                          name={it?.name ?? s.itemId}
+                          image={it?.image}
+                          rarity={it?.rarity}
+                          size="sm"
+                          className="!w-7 !h-7 !rounded-md shrink-0"
+                        />
+                        <span className="font-mono text-[11px] font-semibold text-gold-text tabular-nums bg-inset border border-border-line px-1.5 h-7 inline-flex items-center rounded-md shrink-0">
+                          {compactValue(val)}
+                        </span>
+                        <span className="text-[11px] font-medium text-ink max-w-[96px] truncate">
+                          {s.quantity > 1 ? `${s.quantity}× ` : ''}
+                          {it?.name}
+                          {s.kind === 'permanent' ? ' · Perm' : ''}
+                        </span>
+                        <X className="w-3 h-3 text-muted shrink-0" />
+                      </button>
+                    );
+                  })}
                   {!offerDraft.length && <span className="text-xs text-muted">Empty</span>}
                 </div>
               </div>
@@ -607,18 +743,36 @@ export function TradesClient({
                   <span className="font-mono">{compactValue(draftWantTotal)}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {wantDraft.map((s) => (
-                    <button
-                      key={s.uid}
-                      type="button"
-                      onClick={() => setWantDraft((p) => p.filter((x) => x.uid !== s.uid))}
-                      className="text-xs px-2 py-1 rounded-md bg-surface border border-border-line hover:border-[#7C3424] cursor-pointer"
-                    >
-                      {s.quantity > 1 ? `${s.quantity}× ` : ''}
-                      {byId.get(s.itemId)?.name}
-                      {s.kind === 'permanent' ? ' (P)' : ''} ×
-                    </button>
-                  ))}
+                  {wantDraft.map((s) => {
+                    const it = byId.get(s.itemId);
+                    const val = it ? itemEffectiveValue(it, s.kind) * s.quantity : 0;
+                    return (
+                      <button
+                        key={s.uid}
+                        type="button"
+                        onClick={() => setWantDraft((p) => p.filter((x) => x.uid !== s.uid))}
+                        title={`Remove ${it?.name ?? 'item'}`}
+                        className="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-lg bg-surface border border-border-line hover:border-[#7C3424] cursor-pointer transition-colors"
+                      >
+                        <ItemAvatar
+                          name={it?.name ?? s.itemId}
+                          image={it?.image}
+                          rarity={it?.rarity}
+                          size="sm"
+                          className="!w-7 !h-7 !rounded-md shrink-0"
+                        />
+                        <span className="font-mono text-[11px] font-semibold text-gold-text tabular-nums bg-inset border border-border-line px-1.5 h-7 inline-flex items-center rounded-md shrink-0">
+                          {compactValue(val)}
+                        </span>
+                        <span className="text-[11px] font-medium text-ink max-w-[96px] truncate">
+                          {s.quantity > 1 ? `${s.quantity}× ` : ''}
+                          {it?.name}
+                          {s.kind === 'permanent' ? ' · Perm' : ''}
+                        </span>
+                        <X className="w-3 h-3 text-muted shrink-0" />
+                      </button>
+                    );
+                  })}
                   {!wantDraft.length && <span className="text-xs text-muted">Empty</span>}
                 </div>
               </div>
