@@ -99,6 +99,8 @@ export interface TradeSlot {
 
 export interface TradeListing {
   id: string;
+  ownerId?: string | null;
+  ownerName?: string | null;
   traderName: string;
   contact: string;
   note: string;
