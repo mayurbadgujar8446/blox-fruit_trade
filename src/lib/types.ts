@@ -33,7 +33,6 @@ export interface BloxItem {
   bestUsedFor: string | null;
   updatedAt: string | null;
   valueUrl: string | null;
-  /** True when created or modified via the Admin Panel */
   isOverridden?: boolean;
   hidden?: boolean;
 }

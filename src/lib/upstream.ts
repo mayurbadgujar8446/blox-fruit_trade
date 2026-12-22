@@ -11,14 +11,6 @@ import type {
   ValuesResponse,
 } from './types';
 
-/**
- * Upstream proxy client supporting bloxfruitsvalues.com's current SSR format:
- * - Values: scrapes /values/fruits, /values/gamepasses, /values/skins and merges
- *   fresh live prices/trends/demands/images onto the full 93-item catalog.
- * - Stock:  scrapes /stock dealer `rotations[]` / `items[]` live snapshot.
- * Falls back cleanly to cache or the full 93-item local snapshot if blocked.
- */
-
 const SITE_BASE = (process.env.UPSTREAM_BASE_URL || 'https://bloxfruitsvalues.com').replace(/\/+$/, '');
 
 const VALUES_TTL_MS = Number(process.env.VALUES_CACHE_TTL_MS) || 10 * 60 * 1000;
@@ -42,7 +34,6 @@ function flightText(html: string): string {
         out += parsed[1];
       }
     } catch {
-      // Ignore malformed RSC chunk
     }
   }
   return out;
@@ -271,8 +262,6 @@ function applyOverrides(
   return includeHidden ? merged : merged.filter((i) => !i.hidden);
 }
 
-/* ── Values Proxy + Cache ──────────────────────────────────────────────── */
-
 const valuesCache: { items: BloxItem[] | null; at: number; inflight: Promise<BloxItem[]> | null } = {
   items: null,
   at: 0,
@@ -322,8 +311,6 @@ export async function getValues({
             throw new Error('Could not parse live items from upstream pages');
           }
 
-          // Start from full 93-item base catalog so items beyond page 1 remain present
-          // and fast local model images (/images/items/*.webp) are always preserved
           const merged = new Map<string, BloxItem>(FALLBACK_ITEMS.map((i) => [i.id, i]));
           for (const item of freshFlat) {
             const existing = merged.get(item.id);
@@ -375,8 +362,6 @@ export async function getValues({
     announcement: store.settings.announcement || undefined,
   };
 }
-
-/* ── Stock Proxy (new rotations[] / items[] schema) ────────────────────── */
 
 const stockCache: {
   snapshot: Omit<StockSnapshot, 'source' | 'warning'> | null;

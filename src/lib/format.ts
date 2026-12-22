@@ -10,7 +10,6 @@ export const RARITY_RANK: Record<string, number> = {
   gamepass: 5,
 };
 
-/** Brand-aligned rarity styling using the user's palette */
 export const RARITY_HEX: Record<string, string> = {
   common: '#9CA49C',
   uncommon: '#90A463',
@@ -114,7 +113,6 @@ export function trendMeta(trend: string | null | undefined): {
   }
 }
 
-/** 600000000 -> "600M", 5490000000 -> "5.49B", null -> "N/A" */
 export function compactValue(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(Number(n))) return 'N/A';
   const num = Number(n);
@@ -134,7 +132,6 @@ export function compactValue(n: number | null | undefined): string {
   return String(num);
 }
 
-/** 8000000 -> "8,000,000" */
 export function withCommas(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(Number(n))) return 'N/A';
   return Number(n).toLocaleString('en-US');

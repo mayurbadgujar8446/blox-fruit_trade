@@ -1,11 +1,5 @@
 import type { WflLabel, WflResult } from './types';
 
-/**
- * Custom Blox Fruit Trade WFL thresholds:
- *  - within ±5%   => "okey-okey"
- *  - 5% to <10%   => "Small W" / "Small L"
- *  - >= 10%       => "Big W"   / "Super L"
- */
 export function evaluateTrade(giveTotal: number, receiveTotal: number): WflResult {
   const give = Math.max(0, Number(giveTotal) || 0);
   const receive = Math.max(0, Number(receiveTotal) || 0);

@@ -52,7 +52,6 @@ export function readStore(): AppStore {
       return memoryStore;
     }
   } catch {
-    // Read-only or malformed file — fall back to memory store
   }
 
   if (!memoryStore) {
@@ -61,7 +60,6 @@ export function readStore(): AppStore {
       fs.mkdirSync(DATA_DIR, { recursive: true });
       fs.writeFileSync(STORE_PATH, JSON.stringify(memoryStore, null, 2), 'utf8');
     } catch {
-      // Ignore write failures on read-only hosts
     }
   }
   return memoryStore;
@@ -73,7 +71,6 @@ export function writeStore(next: AppStore): AppStore {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(STORE_PATH, JSON.stringify(next, null, 2), 'utf8');
   } catch {
-    // Keep memory store updated even if disk is read-only
   }
   return next;
 }
@@ -82,8 +79,6 @@ export function updateStore(updater: (current: AppStore) => AppStore): AppStore 
   const current = readStore();
   return writeStore(updater(structuredClone(current)));
 }
-
-/* ── PostgreSQL-backed async helpers (used when DATABASE_URL is set) ───── */
 
 interface TradeRow {
   id: string;

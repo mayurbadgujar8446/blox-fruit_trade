@@ -1,11 +1,6 @@
 import catalogJson from './catalog.json';
 import type { BloxItem, StockFruit, StockSnapshot, TradeListing } from './types';
 
-/**
- * Full 93-item Blox Fruits catalog snapshot (all 43 Fruits, 41 Skins/Limiteds,
- * and 9 Gamepasses) synced from bloxfruitsvalues.com with official WebP images.
- * Values can be edited anytime via the Admin Panel or refreshed via live proxy.
- */
 export const FALLBACK_ITEMS: BloxItem[] = catalogJson as BloxItem[];
 
 function itemToStockFruit(item: BloxItem): StockFruit {
