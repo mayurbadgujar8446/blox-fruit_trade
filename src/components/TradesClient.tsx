@@ -26,6 +26,7 @@ interface SimpleUser {
   id: string;
   name: string;
   email: string;
+  isAdmin?: boolean;
 }
 
 interface DraftSlot {
@@ -72,6 +73,7 @@ export function TradesClient({
         id: sessionData.user.id,
         name: sessionData.user.name,
         email: sessionData.user.email,
+        isAdmin: initialUser?.id === sessionData.user.id ? initialUser.isAdmin : false,
       }
     : initialUser;
 
@@ -319,6 +321,7 @@ export function TradesClient({
           filtered.map((listing) => {
             const tone = wflToneColor(listing.verdict);
             const isOwner = Boolean(user && listing.ownerId && listing.ownerId === user.id);
+            const canManage = isOwner || Boolean(user?.isAdmin);
             return (
               <article key={listing.id} className="panel rounded-2xl p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -429,7 +432,7 @@ export function TradesClient({
                     {listing.note || 'No extra note provided.'}
                   </p>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {isOwner && (
+                    {canManage && (
                       <>
                         <button
                           type="button"
@@ -536,7 +539,6 @@ export function TradesClient({
         )}
       </div>
 
-      {/* Sign-In Required Prompt */}
       {showAuthPrompt && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop backdrop-blur-sm"
@@ -588,7 +590,6 @@ export function TradesClient({
         </div>
       )}
 
-      {/* Post Trade Modal */}
       {showModal && user && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop backdrop-blur-sm"

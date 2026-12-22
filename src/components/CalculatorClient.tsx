@@ -276,7 +276,6 @@ export function CalculatorClient({
         </div>
       </section>
 
-      {/* Verdict banner */}
       <section
         className="rounded-2xl p-5 border transition-all"
         style={{ backgroundColor: tone.bg, borderColor: tone.border }}
@@ -322,13 +321,11 @@ export function CalculatorClient({
         </div>
       </section>
 
-      {/* Two sides */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {renderColumn('offer', 'Your Offer', '#C49884', offering, offerTotal)}
         {renderColumn('receive', 'Looking For', '#90A463', lookingFor, receiveTotal)}
       </div>
 
-      {/* Item Picker Modal */}
       {pickerSide && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop backdrop-blur-sm"

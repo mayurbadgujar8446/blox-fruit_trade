@@ -97,7 +97,6 @@ export function ValueListClient({ initial }: { initial: ValuesResponse }) {
         </div>
       )}
 
-      {/* Hero header */}
       <section className="panel rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div className="space-y-2 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
@@ -148,7 +147,6 @@ export function ValueListClient({ initial }: { initial: ValuesResponse }) {
         </div>
       </section>
 
-      {/* Filters toolbar */}
       <section className="panel rounded-2xl p-4 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -246,7 +244,6 @@ export function ValueListClient({ initial }: { initial: ValuesResponse }) {
         </div>
       </section>
 
-      {/* Grid */}
       {filtered.length === 0 ? (
         <div className="panel rounded-2xl p-10 text-center space-y-2">
           <div className="font-display text-lg font-semibold text-ink">No items match your filters</div>
@@ -357,7 +354,6 @@ export function ValueListClient({ initial }: { initial: ValuesResponse }) {
         </section>
       )}
 
-      {/* Item Detail Modal */}
       {selected && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop backdrop-blur-sm"
