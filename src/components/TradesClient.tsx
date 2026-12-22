@@ -673,7 +673,14 @@ export function TradesClient({
 
                 <select
                   value={addKind}
-                  onChange={(e) => setAddKind(e.target.value as 'regular' | 'permanent')}
+                  onChange={(e) => {
+                    const nextKind = e.target.value as 'regular' | 'permanent';
+                    setAddKind(nextKind);
+                    if (nextKind === 'permanent' && !selectedAddItem?.value.permanent) {
+                      const firstPerm = items.find((i) => Boolean(i.value.permanent));
+                      if (firstPerm) setAddItemId(firstPerm.id);
+                    }
+                  }}
                   className="h-10 px-3 rounded-lg bg-surface border border-border-line text-xs font-medium text-ink"
                 >
                   <option value="regular">Physical</option>
