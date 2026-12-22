@@ -1,0 +1,32 @@
+import Link from 'next/link';
+
+export function SiteFooter() {
+  return (
+    <footer
+      className="border-t border-border-line mt-12 transition-colors"
+      style={{ backgroundColor: 'var(--bg-footer)' }}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
+        <div>
+          <span className="font-display font-semibold text-ink">Blox Fruit Trade</span>
+          <span className="mx-2 opacity-50">•</span>
+          Community trade estimates. Not affiliated with Roblox or Gamer Robot.
+        </div>
+        <div className="flex items-center gap-4">
+          <Link href="/" className="hover:text-gold-text transition-colors">
+            Values
+          </Link>
+          <Link href="/calculator" className="hover:text-gold-text transition-colors">
+            Calculator
+          </Link>
+          <Link href="/stock" className="hover:text-gold-text transition-colors">
+            Stock
+          </Link>
+          <Link href="/trades" className="hover:text-gold-text transition-colors">
+            Listings
+          </Link>
+        </div>
+      </div>
+    </footer>
+  );
+}
