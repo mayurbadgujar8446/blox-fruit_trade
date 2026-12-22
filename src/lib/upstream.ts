@@ -1,6 +1,6 @@
 import { FALLBACK_ITEMS, buildFallbackStock } from './fallback-data';
 import { slugify } from './format';
-import { loadStoreAsync } from './store';
+import { type AppConfig, loadConfigAsync } from './store';
 import type {
   BloxItem,
   ItemCategory,
@@ -13,8 +13,9 @@ import type {
 
 const SITE_BASE = (process.env.UPSTREAM_BASE_URL || 'https://bloxfruitsvalues.com').replace(/\/+$/, '');
 
-const VALUES_TTL_MS = Number(process.env.VALUES_CACHE_TTL_MS) || 10 * 60 * 1000;
-const STOCK_TTL_MS = Number(process.env.STOCK_CACHE_TTL_MS) || 20 * 1000;
+const VALUES_TTL_MS = Number(process.env.VALUES_CACHE_TTL_MS) || 30 * 60 * 1000;
+const STOCK_TTL_MS = Number(process.env.STOCK_CACHE_TTL_MS) || 2 * 60 * 1000;
+const FORCE_COOLDOWN_MS = 30 * 1000;
 const REQUEST_TIMEOUT_MS = 12_000;
 
 const REQUEST_HEADERS: HeadersInit = {
@@ -271,18 +272,22 @@ const valuesCache: { items: BloxItem[] | null; at: number; inflight: Promise<Blo
 export async function getValues({
   force = false,
   includeHidden = false,
-}: { force?: boolean; includeHidden?: boolean } = {}): Promise<ValuesResponse> {
-  const store = await loadStoreAsync();
+  config: providedConfig,
+}: { force?: boolean; includeHidden?: boolean; config?: AppConfig } = {}): Promise<ValuesResponse> {
+  const config = providedConfig ?? (await loadConfigAsync());
   let rawItems: BloxItem[];
   let source: ValuesResponse['source'] = 'fallback';
   let fetchedAt = valuesCache.at || Date.now();
   let warning: string | undefined;
 
-  if (!store.settings.proxyEnabled) {
+  const canBypassCache =
+    force && (!valuesCache.items || Date.now() - valuesCache.at >= FORCE_COOLDOWN_MS);
+
+  if (!config.settings.proxyEnabled) {
     rawItems = FALLBACK_ITEMS;
     source = 'manual';
     warning = 'Live proxy is disabled in Admin Settings.';
-  } else if (!force && valuesCache.items && Date.now() - valuesCache.at < VALUES_TTL_MS) {
+  } else if (!canBypassCache && valuesCache.items && (force || Date.now() - valuesCache.at < VALUES_TTL_MS)) {
     rawItems = valuesCache.items;
     source = 'cache';
     fetchedAt = valuesCache.at;
@@ -300,7 +305,9 @@ export async function getValues({
               const res = await fetch(url, {
                 headers: REQUEST_HEADERS,
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-                cache: 'no-store',
+                ...(canBypassCache
+                  ? { cache: 'no-store' as const }
+                  : { next: { revalidate: 1800 } }),
               });
               if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
               return parseCategoryPage(await res.text(), cat);
@@ -355,11 +362,11 @@ export async function getValues({
   }
 
   return {
-    items: applyOverrides(rawItems, store.overrides, includeHidden),
+    items: applyOverrides(rawItems, config.overrides, includeHidden),
     source,
     fetchedAt,
     warning,
-    announcement: store.settings.announcement || undefined,
+    announcement: config.settings.announcement || undefined,
   };
 }
 
@@ -449,11 +456,11 @@ function parseDealerSide(
 }
 
 export async function getStock({ force = false }: { force?: boolean } = {}): Promise<StockSnapshot> {
-  const store = await loadStoreAsync();
-  const values = await getValues();
+  const config = await loadConfigAsync();
+  const values = await getValues({ config });
   const byName = new Map(values.items.map((i) => [i.name.toLowerCase(), i]));
 
-  if (store.manualStock.enabled) {
+  if (config.manualStock.enabled) {
     const toFruits = (names: string[]): StockFruit[] =>
       names
         .map((n) => n.trim())
@@ -482,25 +489,28 @@ export async function getStock({ force = false }: { force?: boolean } = {}): Pro
         startedAt: Math.floor(now / fourH) * fourH,
         resetsAt: (Math.floor(now / fourH) + 1) * fourH,
         periodMs: fourH,
-        fruits: toFruits(store.manualStock.normalNames),
+        fruits: toFruits(config.manualStock.normalNames),
       },
       mirage: {
         startedAt: Math.floor(now / twoH) * twoH,
         resetsAt: (Math.floor(now / twoH) + 1) * twoH,
         periodMs: twoH,
-        fruits: toFruits(store.manualStock.mirageNames),
+        fruits: toFruits(config.manualStock.mirageNames),
       },
-      fetchedAt: Date.parse(store.manualStock.updatedAt) || now,
+      fetchedAt: Date.parse(config.manualStock.updatedAt) || now,
       stale: false,
       source: 'manual',
     };
   }
 
-  if (!store.settings.proxyEnabled) {
+  if (!config.settings.proxyEnabled) {
     return buildFallbackStock(values.items, 'Live proxy is disabled in Admin Settings.');
   }
 
-  if (!force && stockCache.snapshot && Date.now() - stockCache.at < STOCK_TTL_MS) {
+  const canBypassCache =
+    force && (!stockCache.snapshot || Date.now() - stockCache.at >= FORCE_COOLDOWN_MS);
+
+  if (!canBypassCache && stockCache.snapshot && (force || Date.now() - stockCache.at < STOCK_TTL_MS)) {
     return { ...stockCache.snapshot, source: 'cache' };
   }
 
@@ -510,7 +520,9 @@ export async function getStock({ force = false }: { force?: boolean } = {}): Pro
         const res = await fetch(`${SITE_BASE}/stock`, {
           headers: REQUEST_HEADERS,
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-          cache: 'no-store',
+          ...(canBypassCache
+            ? { cache: 'no-store' as const }
+            : { next: { revalidate: 300 } }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status} from /stock`);
         const fb = flightText(await res.text());

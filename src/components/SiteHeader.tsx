@@ -16,6 +16,45 @@ import {
   X,
 } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import {
+  AUTH_CHANGE_EVENT,
+  SESSION_CACHE_KEY,
+  SESSION_CACHE_TTL_MS,
+  getAuthHint,
+  setAuthHint,
+} from '@/lib/auth-hint';
+
+interface HeaderUser {
+  id: string;
+  name: string;
+  email: string;
+}
+
+interface CachedSession {
+  user: HeaderUser | null;
+  isAdmin: boolean;
+  at: number;
+}
+
+function readCachedSession(): CachedSession | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CachedSession;
+    if (Date.now() - parsed.at > SESSION_CACHE_TTL_MS) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedSession(user: HeaderUser | null, isAdmin: boolean): void {
+  try {
+    const payload: CachedSession = { user, isAdmin, at: Date.now() };
+    sessionStorage.setItem(SESSION_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+  }
+}
 
 const NAV = [
   { href: '/', label: 'Value List', icon: BarChart3 },
@@ -28,31 +67,83 @@ export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [user, setUser] = useState<HeaderUser | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const { data: session, isPending } = authClient.useSession();
-  const user = session?.user ?? null;
+  const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
-    if (!user?.id) {
-      setIsAdmin(false);
-      return;
-    }
     let cancelled = false;
-    fetch('/api/admin/login')
-      .then((res) => (res.ok ? res.json() : { authenticated: false }))
-      .then((json: { authenticated?: boolean }) => {
-        if (!cancelled) setIsAdmin(Boolean(json.authenticated));
-      })
-      .catch(() => {
-        if (!cancelled) setIsAdmin(false);
-      });
+
+    async function syncSession() {
+      const hint = getAuthHint();
+      if (!hint) {
+        if (!cancelled) {
+          setUser(null);
+          setIsAdmin(false);
+          setIsPending(false);
+        }
+        return;
+      }
+
+      const cached = readCachedSession();
+      if (cached && cached.user && (hint !== 'admin' || cached.isAdmin)) {
+        if (!cancelled) {
+          setUser(cached.user);
+          setIsAdmin(cached.isAdmin);
+          setIsPending(false);
+        }
+        return;
+      }
+
+      setIsPending(true);
+      try {
+        const res = await fetch('/api/auth/get-session');
+        const json = res.ok ? ((await res.json()) as { user?: HeaderUser | null }) : null;
+        const nextUser = json?.user ?? null;
+        if (!nextUser) {
+          setAuthHint(null);
+          if (!cancelled) {
+            setUser(null);
+            setIsAdmin(false);
+          }
+          return;
+        }
+        let nextAdmin = false;
+        if (hint === 'admin') {
+          const adminRes = await fetch('/api/admin/login');
+          if (adminRes.ok) {
+            const adminJson = (await adminRes.json()) as { authenticated?: boolean };
+            nextAdmin = Boolean(adminJson.authenticated);
+          }
+        }
+        writeCachedSession(nextUser, nextAdmin);
+        if (!cancelled) {
+          setUser(nextUser);
+          setIsAdmin(nextAdmin);
+        }
+      } catch {
+        if (!cancelled) {
+          setUser(null);
+          setIsAdmin(false);
+        }
+      } finally {
+        if (!cancelled) setIsPending(false);
+      }
+    }
+
+    void syncSession();
+    const onAuthChange = () => void syncSession();
+    window.addEventListener(AUTH_CHANGE_EVENT, onAuthChange);
     return () => {
       cancelled = true;
+      window.removeEventListener(AUTH_CHANGE_EVENT, onAuthChange);
     };
-  }, [user?.id]);
+  }, []);
 
   async function handleSignOut() {
     await authClient.signOut();
+    setAuthHint(null);
+    setUser(null);
     setIsAdmin(false);
     setOpen(false);
     router.refresh();

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { LogIn, UserPlus } from 'lucide-react';
 import { authClient } from '@/lib/auth-client';
+import { notifyAuthChange } from '@/lib/auth-hint';
 
 function safeNext(raw?: string): string {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/trades';
@@ -51,6 +52,7 @@ export function AuthForm({
           return;
         }
       }
+      notifyAuthChange(true);
       router.push(redirectTo);
       router.refresh();
     } catch {
@@ -152,7 +154,7 @@ export function AuthForm({
 
       <div className="text-xs text-muted text-center pt-1 border-t border-[var(--border-soft)]">
         {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
-        <Link href={switchHref} className="font-semibold text-gold-text hover:underline">
+        <Link href={switchHref} prefetch={false} className="font-semibold text-gold-text hover:underline">
           {isSignUp ? 'Sign In' : 'Sign Up'}
         </Link>
       </div>

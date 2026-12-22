@@ -28,37 +28,55 @@ export function StockClient({ initial }: { initial: StockSnapshot }) {
   }, []);
 
   useEffect(() => {
-    const POLL_MS = 120_000;
-    let lastFetch = initial.fetchedAt || Date.now();
+    const MIN_RETRY_MS = 5 * 60 * 1000;
+    const RESET_BUFFER_MS = 5_000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
 
     const fetchStock = async () => {
       try {
         const res = await fetch('/api/stock');
-        if (res.ok) {
-          lastFetch = Date.now();
+        if (res.ok && !cancelled) {
           setStock((await res.json()) as StockSnapshot);
         }
       } catch {
       }
     };
 
-    const poll = setInterval(() => {
-      if (document.hidden) return;
-      void fetchStock();
-    }, POLL_MS);
+    const getNextReset = () => {
+      const candidates = [stock.normal.resetsAt, stock.mirage.resetsAt].filter(
+        (v): v is number => typeof v === 'number' && Number.isFinite(v),
+      );
+      return candidates.length > 0 ? Math.min(...candidates) : Date.now() + MIN_RETRY_MS;
+    };
+
+    const scheduleNext = () => {
+      if (timer) clearTimeout(timer);
+      const nextReset = getNextReset();
+      const waitMs = Math.max(MIN_RETRY_MS, nextReset - Date.now() + RESET_BUFFER_MS);
+      timer = setTimeout(() => {
+        if (!document.hidden) {
+          void fetchStock();
+        }
+      }, Math.min(waitMs, 4 * 60 * 60 * 1000));
+    };
+
+    scheduleNext();
 
     const onVisibility = () => {
-      if (!document.hidden && Date.now() - lastFetch >= POLL_MS) {
+      if (document.hidden) return;
+      if (Date.now() >= getNextReset()) {
         void fetchStock();
       }
     };
 
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      clearInterval(poll);
+      cancelled = true;
+      if (timer) clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [initial.fetchedAt]);
+  }, [stock.normal.resetsAt, stock.mirage.resetsAt]);
 
   async function manualRefresh() {
     setRefreshing(true);
@@ -206,7 +224,7 @@ export function StockClient({ initial }: { initial: StockSnapshot }) {
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 flex-wrap">
             <SourceBadge source={stock.source} title={stock.warning} />
-            <span className="text-xs text-muted">Auto-refreshes every 2m</span>
+            <span className="text-xs text-muted">Auto-refreshes at reset</span>
           </div>
           <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-ink">
             Live Dealer <span className="text-gold-text">Stock</span>

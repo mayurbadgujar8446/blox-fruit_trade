@@ -46,6 +46,7 @@ export function ItemAvatar({
           src={src}
           alt={name}
           loading="lazy"
+          decoding="async"
           onError={() => setFailed(true)}
           className="w-full h-full object-contain p-1"
         />

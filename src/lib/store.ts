@@ -125,16 +125,40 @@ function rowToListing(row: TradeRow): TradeListing {
   };
 }
 
-export async function loadStoreAsync(): Promise<AppStore> {
+export interface AppConfig {
+  overrides: Record<string, ItemOverride>;
+  manualStock: ManualStockOverride;
+  settings: AppSettings;
+}
+
+const CONFIG_CACHE_TTL_MS = 60 * 1000;
+let configCache: { value: AppConfig; at: number } | null = null;
+
+export function invalidateConfigCache(): void {
+  configCache = null;
+}
+
+export async function loadConfigAsync(): Promise<AppConfig> {
+  if (configCache && Date.now() - configCache.at < CONFIG_CACHE_TTL_MS) {
+    return configCache.value;
+  }
+
   const pool = await ensureSchema();
-  if (!pool) return readStore();
+  if (!pool) {
+    const local = readStore();
+    const value: AppConfig = {
+      overrides: local.overrides,
+      manualStock: local.manualStock,
+      settings: local.settings,
+    };
+    configCache = { value, at: Date.now() };
+    return value;
+  }
 
   const base = defaultStore();
-
-  const [ovRes, kvRes, trRes] = await Promise.all([
+  const [ovRes, kvRes] = await Promise.all([
     pool.query<{ id: string; data: ItemOverride }>('SELECT id, data FROM item_overrides'),
     pool.query<{ key: string; value: unknown }>('SELECT key, value FROM app_kv'),
-    pool.query<TradeRow>('SELECT * FROM trade_listings ORDER BY created_at DESC LIMIT 200'),
   ]);
 
   const overrides: Record<string, ItemOverride> = {};
@@ -157,11 +181,25 @@ export async function loadStoreAsync(): Promise<AppStore> {
     }
   }
 
+  const value: AppConfig = { overrides, manualStock, settings };
+  configCache = { value, at: Date.now() };
+  return value;
+}
+
+export async function loadStoreAsync(): Promise<AppStore> {
+  const pool = await ensureSchema();
+  if (!pool) return readStore();
+
+  const [config, trRes] = await Promise.all([
+    loadConfigAsync(),
+    pool.query<TradeRow>('SELECT * FROM trade_listings ORDER BY created_at DESC LIMIT 200'),
+  ]);
+
   return {
-    overrides,
+    overrides: config.overrides,
     listings: trRes.rows.map(rowToListing),
-    manualStock,
-    settings,
+    manualStock: config.manualStock,
+    settings: config.settings,
   };
 }
 
@@ -389,6 +427,7 @@ export async function upsertOverrideAsync(override: ItemOverride): Promise<void>
       };
       return store;
     });
+    invalidateConfigCache();
     return;
   }
 
@@ -422,6 +461,7 @@ export async function upsertOverrideAsync(override: ItemOverride): Promise<void>
      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
     [override.id, JSON.stringify(merged)],
   );
+  invalidateConfigCache();
 }
 
 export async function deleteOverrideAsync(id: string): Promise<void> {
@@ -431,9 +471,11 @@ export async function deleteOverrideAsync(id: string): Promise<void> {
       delete store.overrides[id];
       return store;
     });
+    invalidateConfigCache();
     return;
   }
   await pool.query('DELETE FROM item_overrides WHERE id = $1', [id]);
+  invalidateConfigCache();
 }
 
 export async function saveSettingsAndStockAsync(patch: {
@@ -474,6 +516,7 @@ export async function saveSettingsAndStockAsync(patch: {
       store.manualStock = nextManualStock;
       return store;
     });
+    invalidateConfigCache();
     return { settings: nextSettings, manualStock: nextManualStock };
   }
 
@@ -491,6 +534,7 @@ export async function saveSettingsAndStockAsync(patch: {
       [JSON.stringify(nextManualStock)],
     ),
   ]);
+  invalidateConfigCache();
 
   return { settings: nextSettings, manualStock: nextManualStock };
 }
