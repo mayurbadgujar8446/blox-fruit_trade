@@ -1,6 +1,3 @@
--- Blox Fruit Trade — PostgreSQL Schema (Neon / Local Postgres)
--- Tables are also created automatically on first request via src/lib/db.ts.
-
 CREATE TABLE IF NOT EXISTS "user" (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,

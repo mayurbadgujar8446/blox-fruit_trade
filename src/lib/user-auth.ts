@@ -9,6 +9,13 @@ export interface SessionUser {
   id: string;
   name: string;
   email: string;
+  isAdmin: boolean;
+}
+
+function checkAdminEmail(email: string | null | undefined): boolean {
+  const configured = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase();
+  if (!configured || !email) return false;
+  return email.trim().toLowerCase() === configured;
 }
 
 function getAuthSecret(): string {
@@ -62,6 +69,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       id: session.user.id,
       name: session.user.name,
       email: session.user.email,
+      isAdmin: checkAdminEmail(session.user.email),
     };
   } catch {
     return null;
