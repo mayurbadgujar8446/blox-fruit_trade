@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { ItemAvatar } from '@/components/ItemAvatar';
-import { authClient } from '@/lib/auth-client';
+import { getAuthHint, setAuthHint } from '@/lib/auth-hint';
 import { compactValue, itemEffectiveValue, normalizeQuery, timeAgo } from '@/lib/format';
 import { evaluateTrade, wflToneColor } from '@/lib/wfl';
 import type { BloxItem, TradeListing } from '@/lib/types';
@@ -67,15 +67,14 @@ export function TradesClient({
   prefillOffer?: string;
   prefillWant?: string;
 }) {
-  const { data: sessionData } = authClient.useSession();
-  const user: SimpleUser | null = sessionData?.user
-    ? {
-        id: sessionData.user.id,
-        name: sessionData.user.name,
-        email: sessionData.user.email,
-        isAdmin: initialUser?.id === sessionData.user.id ? initialUser.isAdmin : false,
-      }
-    : initialUser;
+  const user: SimpleUser | null = initialUser;
+
+  useEffect(() => {
+    const desired = initialUser ? (initialUser.isAdmin ? 'admin' : 'user') : null;
+    if (getAuthHint() !== desired) {
+      setAuthHint(desired);
+    }
+  }, [initialUser]);
 
   const hasPrefill = Boolean(prefillOffer || prefillWant);
   const [listings, setListings] = useState<TradeListing[]>(initialListings);
@@ -575,12 +574,14 @@ export function TradesClient({
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <Link
                 href={`/sign-in?next=${encodeURIComponent(currentNextUrl)}`}
+                prefetch={false}
                 className="inline-flex items-center justify-center py-2.5 rounded-xl border border-border-line bg-inset text-sm font-semibold text-ink hover:border-[#A1991C]"
               >
                 Sign In
               </Link>
               <Link
                 href={`/sign-up?next=${encodeURIComponent(currentNextUrl)}`}
+                prefetch={false}
                 className="inline-flex items-center justify-center py-2.5 rounded-xl bg-[#A1991C] text-[#14141C] text-sm font-semibold hover:bg-[#b8af24]"
               >
                 Sign Up

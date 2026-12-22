@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeftRight,
@@ -46,6 +46,17 @@ export function CalculatorClient({
     if (!found) return [];
     return [{ uid: `init-${found.id}`, item: found, kind: 'regular', quantity: 1 }];
   });
+
+  useEffect(() => {
+    if (initialOfferId) return;
+    const offerId = new URLSearchParams(window.location.search).get('offer');
+    if (!offerId) return;
+    const found = initial.items.find((i) => i.id === offerId);
+    if (!found) return;
+    setOffering((prev) =>
+      prev.length > 0 ? prev : [{ uid: `init-${found.id}`, item: found, kind: 'regular', quantity: 1 }],
+    );
+  }, [initial.items, initialOfferId]);
   const [lookingFor, setLookingFor] = useState<SlotEntry[]>([]);
   const [pickerSide, setPickerSide] = useState<'offer' | 'receive' | null>(null);
   const [pickerQuery, setPickerQuery] = useState('');

@@ -458,6 +458,7 @@ export function ValueListClient({ initial }: { initial: ValuesResponse }) {
             <div className="flex flex-wrap items-center gap-2.5 pt-2">
               <Link
                 href={`/calculator?offer=${encodeURIComponent(selected.id)}`}
+                prefetch={false}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#A1991C] text-[#14141C] font-semibold text-sm hover:bg-[#b8af24] transition-colors"
               >
                 <ArrowLeftRight className="w-4 h-4" />

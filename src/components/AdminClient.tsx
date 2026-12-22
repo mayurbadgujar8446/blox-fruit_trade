@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SourceBadge } from '@/components/SourceBadge';
 import { authClient } from '@/lib/auth-client';
+import { setAuthHint } from '@/lib/auth-hint';
 import { compactValue, normalizeQuery } from '@/lib/format';
 import type {
   AppSettings,
@@ -98,6 +99,7 @@ export function AdminClient({ adminEmail }: { adminEmail: string }) {
 
   async function logout() {
     await authClient.signOut();
+    setAuthHint(null);
     router.push('/');
     router.refresh();
   }
