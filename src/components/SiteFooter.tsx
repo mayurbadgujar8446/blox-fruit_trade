@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { CookieSettingsButton } from '@/components/CookieSettingsButton';
 
 export function SiteFooter() {
   return (
@@ -12,7 +13,7 @@ export function SiteFooter() {
           <span className="mx-2 opacity-50">•</span>
           Community trade estimates. Not affiliated with Roblox or Gamer Robot.
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center justify-center gap-4">
           <Link href="/" prefetch={false} className="hover:text-gold-text transition-colors">
             Values
           </Link>
@@ -25,6 +26,10 @@ export function SiteFooter() {
           <Link href="/trades" prefetch={false} className="hover:text-gold-text transition-colors">
             Listings
           </Link>
+          <Link href="/terms" prefetch={false} className="hover:text-gold-text transition-colors">
+            Terms
+          </Link>
+          <CookieSettingsButton label="Cookies" />
         </div>
       </div>
     </footer>

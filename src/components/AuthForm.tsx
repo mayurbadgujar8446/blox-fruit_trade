@@ -150,6 +150,15 @@ export function AuthForm({
               ? 'Sign Up'
               : 'Sign In'}
         </button>
+        {isSignUp && (
+          <p className="text-[11px] text-muted text-center">
+            By creating an account, you agree to our{' '}
+            <Link href="/terms" prefetch={false} className="text-gold-text hover:underline font-medium">
+              Terms &amp; Conditions
+            </Link>
+            .
+          </p>
+        )}
       </form>
 
       <div className="text-xs text-muted text-center pt-1 border-t border-[var(--border-soft)]">
