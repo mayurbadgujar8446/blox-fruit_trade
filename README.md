@@ -2,6 +2,8 @@
 
 Fast Next.js (App Router, TypeScript) web app for Blox Fruits item values, WFL trade calculations, live Normal & Mirage stock, community trade listings, and an admin control panel.
 
+## live Link 
+blox-fruittrade.vercel.app
 ## Pages
 
 - **`/` — Value List**: Search, category tabs (Fruits, Gamepasses, Limiteds), rarity & trend filters, Physical/Permanent toggle, sorting, and item detail modals.
